@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa 3D - Realidades Amplificadas</title>
+    
+    <!-- Tailwind CSS para diseño moderno -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome para iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Deck.gl Puro (Visualización 3D y Base del Mapa) -->
+    <script src="https://unpkg.com/deck.gl@8.9.0/dist.min.js"></script>
+
+    <style>
+        /* Fondo azul agua marina */
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #7FFFD4; font-family: sans-serif; }
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 1; }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+        }
+
+        /* Estilo para el scroll del buscador y modales */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .prose-desc {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased">
+
+    <!-- Título Central -->
+    <div class="absolute top-6 left-1/2 transform -translate-x-1/2 z-20 pointer-events-none w-full px-4 text-center">
+        <h1 class="text-2xl md:text-4xl font-black text-gray-900 tracking-widest uppercase drop-shadow-xl" style="text-shadow: 2px 2px 0px rgba(255,255,255,0.8), -1px -1px 0 rgba(255,255,255,0.8), 1px -1px 0 rgba(255,255,255,0.8), -1px 1px 0 rgba(255,255,255,0.8), 0px 4px 10px rgba(0,0,0,0.3);">
+            MAPA REALIDADES AMPLIFICADAS EN LIENZOS
+        </h1>
+    </div>
+
+    <!-- Contenedor del Mapa -->
+    <div id="map"></div>
+
+    <!-- UI: Recuadro de Convenciones (Arriba a la derecha) -->
+    <div id="legend-box" class="absolute top-6 right-6 z-10 w-48 glass-panel rounded-2xl p-4 hidden shadow-xl">
+        <h3 class="text-xs font-bold text-gray-700 uppercase mb-3 border-b border-gray-200 pb-2">Convenciones</h3>
+        <ul id="legend-list" class="space-y-2">
+            <!-- Los colores y nombres se inyectan aquí dinámicamente -->
+        </ul>
+    </div>
+
+    <!-- UI: Panel de Control (Izquierda) -->
+    <div class="absolute top-6 left-6 z-10 w-80 glass-panel rounded-2xl p-5 flex flex-col gap-4 transition-all max-h-[90vh] overflow-y-auto custom-scrollbar shadow-xl">
+        <h2 class="text-xl font-bold text-gray-900 border-b pb-2">Navegador Espacial</h2>
+        
+        <!-- Buscador -->
+        <div class="space-y-1 relative">
+            <p class="text-xs font-semibold text-gray-500 uppercase">Buscar Ubicación</p>
+            <div class="relative">
+                <input type="text" id="search-input" placeholder="Ciudad, municipio, vereda, dirección..." 
+                       class="w-full text-sm border border-gray-300 rounded-xl pl-3 pr-10 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-800 shadow-sm outline-none transition"
+                       onkeypress="handleSearchEnter(event)">
+                <button onclick="performSearch()" class="absolute right-2 top-2 text-gray-400 hover:text-blue-600 p-1">
+                    <i id="search-icon" class="fa-solid fa-magnifying-glass"></i>
+                </button>
+            </div>
+            <ul id="search-results" class="absolute top-full left-0 right-0 z-50 bg-white mt-1 rounded-xl shadow-2xl max-h-60 overflow-y-auto hidden custom-scrollbar border border-gray-100 text-sm"></ul>
+        </div>
+
+        <!-- Controles de Vista Rápida -->
+        <div class="space-y-2 mt-2">
+            <p class="text-xs font-semibold text-gray-500 uppercase">Vistas Rápidas</p>
+            <button onclick="flyToLocation('suba')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-xl transition flex items-center justify-center gap-2 shadow-md">
+                <i class="fa-solid fa-location-crosshairs"></i> Localidad de Suba
+            </button>
+            <button onclick="flyToLocation('colombia')" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium py-2 px-4 rounded-xl transition flex items-center justify-center gap-2 shadow-md">
+                <i class="fa-solid fa-map"></i> Mapa de Colombia
+            </button>
+        </div>
+
+        <!-- Toggle Modo Administrador -->
+        <div class="mt-4 pt-4 border-t border-gray-200">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-sm font-semibold text-gray-700">Modo Administrador</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="admin-toggle" class="sr-only peer" onchange="toggleAdminMode()">
+                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                </label>
+            </div>
+            
+            <!-- Herramientas de Admin -->
+            <div id="admin-tools" class="hidden space-y-2">
+                <button id="btn-add-pin" onclick="activateAddPin()" class="w-full bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-xl transition flex items-center justify-center gap-2 text-sm shadow-sm">
+                    <i class="fa-solid fa-map-pin text-red-500"></i> Agregar Pin aquí
+                </button>
+                <button id="btn-connect-pins" onclick="activateConnection()" class="w-full bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-xl transition flex items-center justify-center gap-2 text-sm shadow-sm">
+                    <i class="fa-solid fa-link text-blue-500"></i> Conectar Pines
+                </button>
+                <p id="admin-status" class="text-xs text-center text-purple-600 font-medium h-4"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI: Modal de Información del Pin (Público) -->
+    <div id="info-modal" class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center opacity-0 transition-opacity duration-300 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-lg p-0 rounded-2xl relative transform scale-95 transition-transform duration-300 shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
+            
+            <!-- Botón Cerrar Principal -->
+            <button onclick="closeInfoModal()" class="absolute top-3 right-3 z-20 text-white bg-black/60 hover:bg-black/90 rounded-full w-9 h-9 flex items-center justify-center backdrop-blur-md transition shadow-lg border border-white/20">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+
+            <!-- Visor de Imagen Agrandada -->
+            <div id="expanded-image-view" class="absolute inset-0 z-50 bg-black/95 hidden flex-col items-center justify-center p-4 backdrop-blur-md transition-all">
+                <button onclick="closeExpandedImage()" class="absolute top-4 right-4 text-white/70 hover:text-white text-3xl transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <img id="expanded-img-src" src="" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl border border-white/10">
+                <a id="expanded-img-link" href="#" target="_blank" class="mt-4 text-white hover:text-blue-400 transition bg-black/50 px-4 py-2 rounded-lg text-sm border border-white/20">
+                    <i class="fa-solid fa-arrow-up-right-from-square mr-2"></i> Abrir enlace original
+                </a>
+            </div>
+
+            <!-- Contenedor con Scroll para TODO -->
+            <div class="overflow-y-auto custom-scrollbar flex-1 bg-white/95 rounded-2xl">
+                
+                <!-- Contenedor de Video (Iframe) -->
+                <div id="info-video-container" class="w-full hidden flex-col">
+                    <div class="w-full aspect-video bg-black relative">
+                        <iframe id="info-video" class="w-full h-full absolute inset-0" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                    </div>
+                    <!-- RESPALDO -->
+                    <div class="bg-gray-100/80 border-b border-gray-200 text-center py-2 px-4 flex justify-between items-center">
+                        <span class="text-xs text-gray-500"><i class="fa-solid fa-circle-info mr-1"></i> ¿Video bloqueado en esta vista?</span>
+                        <a id="info-video-fallback" href="#" target="_blank" class="text-xs font-bold text-red-600 hover:text-red-700 transition flex items-center gap-1 bg-white px-3 py-1 rounded shadow-sm">
+                            <i class="fa-brands fa-youtube"></i> Ver en YouTube
+                        </a>
+                    </div>
+                </div>
+                
+                <!-- Contenido de texto y galería -->
+                <div class="p-6">
+                    <div class="flex items-center gap-2 mb-3">
+                        <!-- Bolita de color del pin -->
+                        <div id="info-color-dot" class="w-4 h-4 rounded-full border border-gray-300 shadow-sm"></div>
+                        <h2 id="info-title" class="text-2xl font-bold text-gray-900 leading-tight pr-8">Título</h2>
+                    </div>
+                    
+                    <div class="bg-gray-50 rounded-xl p-4 mb-5 border border-gray-200 shadow-inner">
+                        <p id="info-desc" class="text-gray-700 text-sm leading-relaxed prose-desc">Descripción del lugar...</p>
+                    </div>
+                    
+                    <!-- Galería de Fotos -->
+                    <div id="info-gallery-container" class="mb-5 hidden">
+                        <p class="text-xs font-semibold text-gray-500 uppercase mb-2">Galería Fotográfica</p>
+                        <div id="info-gallery" class="flex gap-3 overflow-x-auto pb-3 custom-scrollbar">
+                            <!-- Las miniaturas se inyectan aquí -->
+                        </div>
+                    </div>
+
+                    <!-- Botón de Enlace Opcional -->
+                    <a id="info-link" href="#" target="_blank" class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium px-4 py-3 rounded-xl text-sm hover:from-blue-700 hover:to-indigo-700 transition shadow-md hidden group">
+                        <span>Acceder al Contenido Vinculado</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform"></i>
+                    </a>
+                    
+                    <!-- Botones de Admin -->
+                    <div id="admin-pin-actions" class="hidden flex gap-2 mt-5 pt-5 border-t border-gray-200">
+                        <button id="btn-edit-pin" onclick="editCurrentPin()" class="flex-1 bg-amber-50 border border-amber-200 text-amber-700 font-medium py-2 rounded-xl text-sm hover:bg-amber-100 transition flex justify-center items-center gap-2">
+                            <i class="fa-solid fa-pen-to-square"></i> Editar
+                        </button>
+                        <button id="btn-delete-pin" onclick="deleteCurrentPin()" class="flex-1 bg-red-50 border border-red-200 text-red-600 font-medium py-2 rounded-xl text-sm hover:bg-red-100 transition flex justify-center items-center gap-2">
+                            <i class="fa-solid fa-trash"></i> Eliminar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI: Modal de Creación/Edición de Pin (Admin) -->
+    <div id="edit-modal" class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center opacity-0 transition-opacity duration-300 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-lg p-6 rounded-2xl relative shadow-2xl max-h-full overflow-y-auto custom-scrollbar">
+            <h2 id="edit-modal-title" class="text-xl font-bold text-gray-800 mb-4 border-b pb-2 sticky top-0 bg-white/90 backdrop-blur-sm z-10 py-2">Configurar Pin</h2>
+            <div class="space-y-4">
+                
+                <!-- NUEVO: Selector de Categoría/Color -->
+                <div class="bg-blue-50/50 p-3 rounded-xl border border-blue-100">
+                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">Categoría / Color del Pin</label>
+                    <select id="edit-category" onchange="handleCategoryChange()" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 p-2 border outline-none text-sm transition font-medium text-gray-800">
+                        <!-- Se llena con JS -->
+                    </select>
+
+                    <!-- Campos ocultos para crear NUEVO color -->
+                    <div id="new-category-fields" class="hidden mt-3 pt-3 border-t border-blue-200 space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nombre de la nueva categoría</label>
+                            <input type="text" id="new-cat-name" class="w-full bg-white border-gray-300 rounded-md shadow-sm focus:border-blue-500 p-2 border outline-none text-sm" placeholder="Ej: Lugares Históricos">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Elige el color</label>
+                            <input type="color" id="new-cat-color" value="#3b82f6" class="w-full h-10 rounded-md cursor-pointer border shadow-sm p-1 bg-white">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Título del Pin</label>
+                    <input type="text" id="edit-title" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 p-2.5 border outline-none text-sm transition" placeholder="Ej: Humedal La Conejera">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Descripción Detallada</label>
+                    <textarea id="edit-desc" rows="4" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 p-2.5 border outline-none text-sm transition custom-scrollbar" placeholder="Detalles, historia o contexto..."></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">URL de Video (YouTube)</label>
+                    <input type="text" id="edit-video" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-red-500 focus:ring-2 focus:ring-red-200 p-2.5 border outline-none text-sm transition" placeholder="Ej: https://www.youtube.com/watch?v=...">
+                </div>
+                
+                <!-- Sección de Galería Fotográfica -->
+                <div class="bg-gray-50 p-4 rounded-xl border border-gray-200">
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">
+                        <i class="fa-solid fa-images text-blue-500 mr-1"></i> Galería Fotográfica
+                    </label>
+                    <p class="text-[11px] text-gray-500 mb-3 italic">Pega links de Google Drive o imágenes directas.</p>
+                    
+                    <div id="gallery-inputs-container" class="space-y-2">
+                        <!-- Las casillas se generan vía JavaScript -->
+                    </div>
+                    
+                    <button type="button" onclick="handleAddMoreGalleryClick()" id="btn-add-gallery-input" class="mt-3 text-sm text-blue-600 font-semibold hover:text-blue-800 transition flex items-center gap-1">
+                        <i class="fa-solid fa-plus"></i> Agregar otra imagen
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Enlace de Referencia Externa (Botón)</label>
+                    <input type="text" id="edit-link" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 p-2.5 border outline-none text-sm transition" placeholder="https://paginaweb.com...">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3 pt-4 border-t sticky bottom-0 bg-white/90 backdrop-blur-sm py-2">
+                <button onclick="closeEditModal()" class="px-4 py-2 text-gray-700 bg-gray-200 hover:bg-gray-300 rounded-xl text-sm font-medium transition">Cancelar</button>
+                <button onclick="savePin()" class="px-5 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-xl text-sm font-bold transition shadow-md flex items-center gap-2">
+                    <i class="fa-solid fa-check"></i> Guardar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de la Aplicación -->
+    <script>
+        // --- 1. ESTADO DE LA APLICACIÓN ---
+        const AppState = {
+            isAdmin: false,
+            action: 'idle',
+            tempCoords: null,
+            connectingSourceId: null,
+            currentPinId: null,
+            pins: [], 
+            arcs: [],
+            // NUEVO: Sistema de Categorías / Colores
+            categories: [
+                { id: 'cat_default1', name: 'General', hex: '#ef4444', rgb: [239, 68, 68] }
+            ]
+        };
+
+        const MAX_GALLERY_IMAGES = 15;
+        let currentGalleryInputs = 0;
+
+        const { DeckGL, TileLayer, BitmapLayer, ColumnLayer, ArcLayer, FlyToInterpolator } = deck;
+        const COLOMBIA_BOUNDS = [-80.0, -4.5, -66.5, 13.0];
+        let currentViewState = { longitude: -74.083, latitude: 4.743, zoom: 13, pitch: 55, bearing: -15 };
+
+        const deckgl = new DeckGL({
+            container: 'map',
+            initialViewState: currentViewState,
+            controller: true,
+            layers: [],
+            onViewStateChange: ({viewState}) => {
+                currentViewState = viewState;
+                renderLayers(); 
+            },
+            onClick: (info) => {
+                document.getElementById('search-results').classList.add('hidden');
+                if (!AppState.isAdmin) return;
+                if (info.object) return; 
+
+                if (AppState.action === 'adding_pin' && info.coordinate) {
+                    AppState.tempCoords = info.coordinate;
+                    openEditModal('new');
+                    setAdminStatus('');
+                    renderLayers();
+                }
+            }
+        });
+
+        // --- FUNCIONES DE LA LEYENDA (Recuadro superior derecho) ---
+        function renderLegend() {
+            const legendBox = document.getElementById('legend-box');
+            const legendList = document.getElementById('legend-list');
+            
+            // Buscar qué categorías se están usando realmente en el mapa
+            const usedCategoryIds = new Set(AppState.pins.map(p => p.categoryId));
+            const activeCategories = AppState.categories.filter(c => usedCategoryIds.has(c.id));
+
+            if (activeCategories.length === 0) {
+                legendBox.classList.add('hidden');
+                return;
+            }
+
+            legendBox.classList.remove('hidden');
+            legendList.innerHTML = activeCategories.map(cat => `
+                <li class="flex items-center gap-2 text-sm text-gray-800 font-medium">
+                    <span class="w-4 h-4 rounded-full shadow-sm border border-black/10 flex-shrink-0" style="background-color: ${cat.hex}"></span>
+                    <span class="truncate" title="${cat.name}">${cat.name}</span>
+                </li>
+            `).join('');
+        }
+
+        // --- RENDERIZADO DE CAPAS 3D ---
+        function renderLayers() {
+            const zoomScale = Math.max(1, Math.pow(2, 13 - currentViewState.zoom) * 0.5);
+
+            const tileLayer = new TileLayer({
+                id: 'base-map-tiles',
+                data: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                minZoom: 0,
+                maxZoom: 19,
+                tileSize: 256,
+                extent: COLOMBIA_BOUNDS, 
+                renderSubLayers: props => {
+                    const { bbox: {west, south, east, north} } = props.tile;
+                    return new BitmapLayer(props, {
+                        data: null,
+                        image: props.data,
+                        bounds: [west, south, east, north]
+                    });
+                }
+            });
+
+            const pinLayer = new ColumnLayer({
+                id: '3d-pins',
+                data: AppState.pins,
+                diskResolution: 24,
+                radius: 15 * zoomScale, 
+                extruded: true,
+                pickable: true,
+                elevationScale: 1,
+                getPosition: d => [d.lng, d.lat],
+                getFillColor: d => d.color,
+                getElevation: d => 120 * zoomScale, 
+                onClick: (info) => { handlePinClick(info); return true; }
+            });
+
+            const arcLayer = new ArcLayer({
+                id: '3d-arcs',
+                data: AppState.arcs,
+                getSourcePosition: d => d.source,
+                getTargetPosition: d => d.target,
+                getSourceColor: d => d.sourceColor || [255, 255, 255],
+                getTargetColor: d => d.targetColor || [0, 150, 255],
+                getWidth: 5,
+                getHeight: 0.7, 
+                tilt: 0,
+                pickable: true
+            });
+
+            deckgl.setProps({
+                layers: [tileLayer, pinLayer, arcLayer],
+                getCursor: () => {
+                    if (AppState.action === 'adding_pin' || AppState.action === 'connecting_1') return 'crosshair';
+                    return 'grab';
+                }
+            });
+        }
+
+        renderLayers();
+        renderLegend(); // Renderizar leyenda inicial (oculta si está vacía)
+
+        // --- LÓGICA DE CLICS EN PINES ---
+        function handlePinClick(info) {
+            if (!info.object) return;
+            const pin = info.object;
+
+            if (AppState.isAdmin && AppState.action === 'connecting_1') {
+                AppState.connectingSourceId = pin.id;
+                AppState.action = 'connecting_2';
+                setAdminStatus('Selecciona el pin de destino para crear la curva.');
+                return;
+            }
+
+            if (AppState.isAdmin && AppState.action === 'connecting_2') {
+                if (pin.id === AppState.connectingSourceId) {
+                    setAdminStatus('Cancelado. No puedes conectar un pin consigo mismo.');
+                    AppState.action = 'idle';
+                    return;
+                }
+                
+                const sourcePin = AppState.pins.find(p => p.id === AppState.connectingSourceId);
+                const targetPin = pin;
+                
+                AppState.arcs = [...AppState.arcs, {
+                    id: 'arc_' + Date.now(),
+                    source: [sourcePin.lng, sourcePin.lat],
+                    target: [targetPin.lng, targetPin.lat],
+                    sourceColor: sourcePin.color,
+                    targetColor: targetPin.color
+                }];
+                
+                setAdminStatus('Línea 3D creada exitosamente.');
+                setTimeout(() => setAdminStatus(''), 3000);
+                AppState.action = 'idle';
+                renderLayers();
+                return;
+            }
+            openInfoModal(pin);
+        }
+
+        // --- BUSCADOR ---
+        function handleSearchEnter(e) { if (e.key === 'Enter') performSearch(); }
+
+        async function performSearch() {
+            const query = document.getElementById('search-input').value.trim();
+            if (!query) return;
+            const icon = document.getElementById('search-icon');
+            icon.className = 'fa-solid fa-spinner fa-spin'; 
+            try {
+                const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&countrycodes=co&limit=5&format=json`);
+                const data = await response.json();
+                showSearchResults(data);
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Hubo un error al buscar la ubicación.');
+            } finally {
+                icon.className = 'fa-solid fa-magnifying-glass'; 
+            }
+        }
+
+        function showSearchResults(results) {
+            const list = document.getElementById('search-results');
+            list.innerHTML = '';
+            if (results.length === 0) {
+                list.innerHTML = '<li class="p-3 text-gray-500 text-center">No se encontraron resultados.</li>';
+                list.classList.remove('hidden');
+                return;
+            }
+            results.forEach(res => {
+                const li = document.createElement('li');
+                li.className = 'p-3 hover:bg-blue-50 cursor-pointer border-b border-gray-100 last:border-0 truncate';
+                li.title = res.display_name;
+                li.innerHTML = `<i class="fa-solid fa-location-dot text-blue-500 mr-2"></i> ${res.display_name}`;
+                li.onclick = () => {
+                    deckgl.setProps({
+                        initialViewState: {
+                            longitude: parseFloat(res.lon),
+                            latitude: parseFloat(res.lat),
+                            zoom: 14, pitch: 45, bearing: 0, transitionDuration: 2000, transitionInterpolator: new FlyToInterpolator()
+                        }
+                    });
+                    list.classList.add('hidden');
+                    document.getElementById('search-input').value = res.display_name.split(',')[0];
+                };
+                list.appendChild(li);
+            });
+            list.classList.remove('hidden');
+        }
+
+        function flyToLocation(mode) {
+            const viewState = mode === 'suba' 
+                ? { longitude: -74.083, latitude: 4.743, zoom: 13, pitch: 55, bearing: -15 }
+                : { longitude: -74.297, latitude: 4.570, zoom: 5, pitch: 30, bearing: 0 };
+            deckgl.setProps({
+                initialViewState: { ...viewState, transitionDuration: 2500, transitionInterpolator: new FlyToInterpolator() }
+            });
+        }
+
+        function toggleAdminMode() {
+            AppState.isAdmin = document.getElementById('admin-toggle').checked;
+            const tools = document.getElementById('admin-tools');
+            const adminPinActions = document.getElementById('admin-pin-actions');
+            
+            if (AppState.isAdmin) {
+                tools.classList.remove('hidden');
+                if (AppState.currentPinId) adminPinActions.classList.remove('hidden');
+            } else {
+                tools.classList.add('hidden');
+                adminPinActions.classList.add('hidden');
+                AppState.action = 'idle';
+                setAdminStatus('');
+            }
+            renderLayers();
+        }
+
+        function activateAddPin() {
+            AppState.action = 'adding_pin';
+            setAdminStatus('Haz clic en CUALQUIER lugar del mapa para ubicar el pin.');
+            renderLayers();
+        }
+
+        function activateConnection() {
+            AppState.action = 'connecting_1';
+            setAdminStatus('Paso 1: Selecciona el pin de ORIGEN.');
+            renderLayers();
+        }
+
+        function setAdminStatus(msg) { document.getElementById('admin-status').innerText = msg; }
+
+        // --- UTILIDADES ---
+        function rgbToHex(rgbArray) {
+            return "#" + rgbArray.map(x => { const hex = x.toString(16); return hex.length === 1 ? "0" + hex : hex; }).join('');
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)] : [239, 68, 68];
+        }
+
+        function getYouTubeEmbedUrl(url) {
+            if (!url) return null;
+            const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=|shorts\/)|youtu\.be\/)([^"&?\/\s]{11})/i;
+            const match = url.match(regExp);
+            return match ? `https://www.youtube.com/embed/${match[1]}?autoplay=0&rel=0` : null;
+        }
+
+        function processImageUrl(url) {
+            if (!url) return '';
+            const driveRegex = /\/file\/d\/([a-zA-Z0-9_-]+)/;
+            const match = url.match(driveRegex);
+            if (match && match[1]) {
+                return `https://drive.google.com/uc?export=view&id=${match[1]}`;
+            }
+            return url; 
+        }
+
+        // --- GALERÍA DINÁMICA ---
+        function renderGalleryInputs(urls = []) {
+            const container = document.getElementById('gallery-inputs-container');
+            container.innerHTML = '';
+            currentGalleryInputs = 0;
+            const count = Math.max(4, urls.length);
+            for(let i = 0; i < count; i++) {
+                if(currentGalleryInputs < MAX_GALLERY_IMAGES) addGalleryInputHtml(urls[i] || '');
+            }
+            updateGalleryAddButton();
+        }
+
+        function addGalleryInputHtml(val = '') {
+            currentGalleryInputs++;
+            const container = document.getElementById('gallery-inputs-container');
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'gallery-input w-full bg-white border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-200 p-2 border outline-none text-xs';
+            input.placeholder = `URL Imagen ${currentGalleryInputs}... (Ej: Link de Google Drive)`;
+            input.value = val;
+            container.appendChild(input);
+        }
+
+        function handleAddMoreGalleryClick() {
+            if (currentGalleryInputs < MAX_GALLERY_IMAGES) {
+                addGalleryInputHtml('');
+                updateGalleryAddButton();
+            }
+        }
+
+        function updateGalleryAddButton() {
+            document.getElementById('btn-add-gallery-input').style.display = (currentGalleryInputs >= MAX_GALLERY_IMAGES) ? 'none' : 'inline-flex';
+        }
+
+        // --- SISTEMA DE CATEGORÍAS EN FORMULARIO ---
+        function populateCategorySelect(selectedId = null) {
+            const select = document.getElementById('edit-category');
+            select.innerHTML = '';
+            
+            // Añadir las categorías existentes
+            AppState.categories.forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat.id;
+                opt.text = `🟣 ${cat.name}`;
+                // Truco visual para el select
+                opt.innerHTML = `&#9679; ${cat.name}`;
+                select.appendChild(opt);
+            });
+
+            // Añadir opción de "Crear nueva"
+            const newOpt = document.createElement('option');
+            newOpt.value = 'new';
+            newOpt.text = '+ Crear nueva categoría...';
+            newOpt.className = 'font-bold text-blue-600';
+            select.appendChild(newOpt);
+
+            if (selectedId) select.value = selectedId;
+            handleCategoryChange();
+        }
+
+        function handleCategoryChange() {
+            const val = document.getElementById('edit-category').value;
+            const newFields = document.getElementById('new-category-fields');
+            if (val === 'new') {
+                newFields.classList.remove('hidden');
+            } else {
+                newFields.classList.add('hidden');
+            }
+        }
+
+        // --- GESTIÓN DE MODALES ---
+        function openEditModal(mode) {
+            document.getElementById('edit-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('edit-modal').classList.remove('opacity-0'), 10);
+            
+            if (mode === 'new') {
+                AppState.action = 'adding_pin';
+                document.getElementById('edit-modal-title').innerText = 'Configurar Nuevo Pin';
+                document.getElementById('edit-title').value = '';
+                document.getElementById('edit-desc').value = '';
+                document.getElementById('edit-video').value = '';
+                renderGalleryInputs([]); 
+                document.getElementById('edit-link').value = '';
+                
+                populateCategorySelect(AppState.categories[0].id); // Selecciona la primera por defecto
+                
+            } else if (mode === 'edit') {
+                AppState.action = 'editing_pin';
+                const pin = AppState.pins.find(p => p.id === AppState.currentPinId);
+                if (pin) {
+                    document.getElementById('edit-modal-title').innerText = 'Editar Pin Existente';
+                    document.getElementById('edit-title').value = pin.title;
+                    document.getElementById('edit-desc').value = pin.desc || '';
+                    document.getElementById('edit-video').value = pin.videoUrl || '';
+                    renderGalleryInputs(pin.originalGallery || pin.gallery || []); 
+                    document.getElementById('edit-link').value = pin.linkUrl || '';
+                    
+                    populateCategorySelect(pin.categoryId);
+                }
+            }
+        }
+
+        function editCurrentPin() {
+            closeInfoModal();
+            setTimeout(() => { openEditModal('edit'); }, 300);
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-modal').classList.add('opacity-0');
+            setTimeout(() => document.getElementById('edit-modal').classList.add('hidden'), 300);
+            if (AppState.action === 'adding_pin') AppState.tempCoords = null;
+            AppState.action = 'idle';
+        }
+
+        function savePin() {
+            // PROCESAR GALERÍA
+            const galleryInputs = document.querySelectorAll('.gallery-input');
+            const originalGalleryUrls = [];
+            const processedGalleryUrls = [];
+            
+            Array.from(galleryInputs).forEach(inp => {
+                const val = inp.value.trim();
+                if (val !== '') {
+                    originalGalleryUrls.push(val); 
+                    processedGalleryUrls.push(processImageUrl(val)); 
+                }
+            });
+
+            // PROCESAR CATEGORÍA/COLOR
+            let selectedCategoryId = document.getElementById('edit-category').value;
+            let finalColorHex;
+
+            if (selectedCategoryId === 'new') {
+                // Crear y guardar nueva categoría en el estado global
+                finalColorHex = document.getElementById('new-cat-color').value;
+                const catName = document.getElementById('new-cat-name').value || 'Sin Nombre';
+                selectedCategoryId = 'cat_' + Date.now();
+                
+                AppState.categories.push({
+                    id: selectedCategoryId,
+                    name: catName,
+                    hex: finalColorHex,
+                    rgb: hexToRgb(finalColorHex)
+                });
+            } else {
+                // Usar categoría existente
+                const existingCat = AppState.categories.find(c => c.id === selectedCategoryId);
+                finalColorHex = existingCat.hex;
+            }
+
+            const finalRgbColor = hexToRgb(finalColorHex);
+
+            const pinData = {
+                title: document.getElementById('edit-title').value || 'Sin Título',
+                desc: document.getElementById('edit-desc').value,
+                videoUrl: document.getElementById('edit-video').value,
+                originalGallery: originalGalleryUrls, 
+                gallery: processedGalleryUrls, 
+                linkUrl: document.getElementById('edit-link').value,
+                categoryId: selectedCategoryId,
+                color: finalRgbColor
+            };
+
+            if (AppState.action === 'adding_pin') {
+                AppState.pins = [...AppState.pins, { id: 'pin_' + Date.now(), lng: AppState.tempCoords[0], lat: AppState.tempCoords[1], ...pinData }];
+            } else if (AppState.action === 'editing_pin') {
+                AppState.pins = AppState.pins.map(pin => (pin.id === AppState.currentPinId) ? { ...pin, ...pinData } : pin);
+                
+                // Actualizar colores de las líneas conectadas
+                AppState.arcs = AppState.arcs.map(arc => {
+                    let sc = arc.sourceColor, tc = arc.targetColor;
+                    const ePin = AppState.pins.find(p => p.id === AppState.currentPinId);
+                    if (arc.source[0] === ePin.lng && arc.source[1] === ePin.lat) sc = pinData.color;
+                    if (arc.target[0] === ePin.lng && arc.target[1] === ePin.lat) tc = pinData.color;
+                    return { ...arc, sourceColor: sc, targetColor: tc };
+                });
+            }
+
+            closeEditModal();
+            renderLayers();
+            renderLegend(); // Actualiza la leyenda superior derecha
+        }
+
+        // --- LIGHTBOX Y VISOR DE PINES ---
+        function expandImage(url) {
+            const view = document.getElementById('expanded-image-view');
+            const img = document.getElementById('expanded-img-src');
+            const link = document.getElementById('expanded-img-link');
+            
+            img.src = url;
+            link.href = url; 
+            
+            view.classList.remove('hidden');
+            setTimeout(() => view.classList.remove('opacity-0'), 10);
+        }
+
+        function closeExpandedImage() { document.getElementById('expanded-image-view').classList.add('hidden'); }
+
+        function openInfoModal(pin) {
+            AppState.currentPinId = pin.id;
+            
+            // Título y color del dot
+            document.getElementById('info-title').innerText = pin.title;
+            const category = AppState.categories.find(c => c.id === pin.categoryId);
+            document.getElementById('info-color-dot').style.backgroundColor = category ? category.hex : rgbToHex(pin.color);
+
+            document.getElementById('info-desc').innerText = pin.desc || 'No hay descripción disponible.';
+            
+            // 1. VIDEO
+            const videoContainer = document.getElementById('info-video-container');
+            const iframe = document.getElementById('info-video');
+            const fallbackLink = document.getElementById('info-video-fallback');
+            const embedUrl = getYouTubeEmbedUrl(pin.videoUrl);
+            
+            if (embedUrl) {
+                iframe.src = embedUrl;
+                fallbackLink.href = pin.videoUrl; 
+                videoContainer.classList.remove('hidden');
+                videoContainer.classList.add('flex');
+            } else {
+                iframe.src = '';
+                videoContainer.classList.add('hidden');
+                videoContainer.classList.remove('flex');
+            }
+
+            // 2. GALERÍA
+            const galleryContainer = document.getElementById('info-gallery-container');
+            const galleryDiv = document.getElementById('info-gallery');
+            galleryDiv.innerHTML = ''; 
+
+            if (pin.gallery && pin.gallery.length > 0) {
+                pin.gallery.forEach((imgUrl) => {
+                    const img = document.createElement('img');
+                    img.src = imgUrl;
+                    img.className = "h-24 w-28 object-cover rounded-lg cursor-pointer border border-gray-200 hover:opacity-80 hover:scale-105 transition shadow-sm flex-shrink-0 bg-white";
+                    
+                    img.onerror = function() {
+                        this.onerror = null;
+                        this.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="%2394a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+                        this.title = "El enlace no es una imagen válida o tiene bloqueos de privacidad.";
+                        this.classList.add('p-2', 'bg-gray-100');
+                    };
+
+                    img.onclick = () => expandImage(imgUrl);
+                    galleryDiv.appendChild(img);
+                });
+                galleryContainer.classList.remove('hidden');
+            } else {
+                galleryContainer.classList.add('hidden');
+            }
+
+            // 3. ENLACE
+            const linkEl = document.getElementById('info-link');
+            if (pin.linkUrl) {
+                linkEl.href = pin.linkUrl;
+                linkEl.classList.remove('hidden');
+            } else {
+                linkEl.classList.add('hidden');
+            }
+
+            const adminPinActions = document.getElementById('admin-pin-actions');
+            if (AppState.isAdmin) adminPinActions.classList.remove('hidden');
+            else adminPinActions.classList.add('hidden');
+
+            const modal = document.getElementById('info-modal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.firstElementChild.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeInfoModal() {
+            const modal = document.getElementById('info-modal');
+            modal.classList.add('opacity-0');
+            modal.firstElementChild.classList.add('scale-95');
+            
+            setTimeout(() => {
+                document.getElementById('info-video').src = '';
+                modal.classList.add('hidden');
+                closeExpandedImage();
+            }, 300);
+            
+            if (AppState.action !== 'editing_pin') AppState.currentPinId = null;
+        }
+
+        function deleteCurrentPin() {
+            if (!AppState.currentPinId) return;
+            if(confirm("¿Estás seguro de que deseas eliminar este pin? Las líneas conectadas también desaparecerán.")) {
+                const pinToDelete = AppState.pins.find(p => p.id === AppState.currentPinId);
+                AppState.pins = AppState.pins.filter(p => p.id !== AppState.currentPinId);
+                if (pinToDelete) {
+                    AppState.arcs = AppState.arcs.filter(a => a.source[0] !== pinToDelete.lng && a.target[0] !== pinToDelete.lng);
+                }
+                closeInfoModal();
+                renderLayers();
+                renderLegend(); // Actualiza la leyenda en caso de que se borre el último pin de una categoría
+            }
+        }
+    </script>
+</body>
+</html>

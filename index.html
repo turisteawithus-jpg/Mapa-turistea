@@ -15,7 +15,7 @@
     <script src="https://unpkg.com/deck.gl@8.9.0/dist.min.js"></script>
 
     <style>
-        /* Fondo azul agua marina */
+        /* Fondo azul agua marina para la base (cuando te alejas mucho) */
         body { margin: 0; padding: 0; overflow: hidden; background-color: #7FFFD4; font-family: sans-serif; }
         #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 1; }
         
@@ -26,7 +26,6 @@
             box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
         }
 
-        /* Estilo para el scroll del buscador y modales */
         .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
@@ -35,9 +34,42 @@
             white-space: pre-wrap;
             word-wrap: break-word;
         }
+
+        /* --- NUEVO EFECTO DE AGUA LÍQUIDA EN LOS BORDES --- */
+        .water-edges {
+            position: absolute;
+            /* Se desborda intencionalmente un poco para ocultar el borde cuadrado y dejar solo las olas hacia adentro */
+            inset: -25px; 
+            border: 40px solid rgba(127, 255, 212, 0.7); /* Azul agua marina semi-transparente */
+            border-radius: 40px; /* Suaviza las esquinas */
+            pointer-events: none; /* Crucial: permite hacer clic a través del agua */
+            z-index: 5;
+            
+            /* Aquí sucede la magia: aplica la turbulencia líquida del SVG */
+            filter: url(#liquid-edge) drop-shadow(0 0 8px rgba(127, 255, 212, 0.9));
+            
+            /* Sutil reflejo de luz interior para darle volumen al agua */
+            box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.6);
+        }
     </style>
 </head>
 <body class="text-gray-800 antialiased">
+
+    <!-- MOTOR DE FLUIDOS (Filtro SVG Oculto) -->
+    <svg width="0" height="0" class="absolute pointer-events-none">
+        <filter id="liquid-edge">
+            <!-- Genera la matemática de las olas fluidas -->
+            <feTurbulence type="fractalNoise" baseFrequency="0.01 0.02" numOctaves="3" result="noise">
+                <!-- Anima las olas para que se muevan constantemente -->
+                <animate attributeName="baseFrequency" values="0.01 0.02; 0.015 0.035; 0.01 0.02" dur="12s" repeatCount="indefinite" />
+            </feTurbulence>
+            <!-- Aplica esa distorsión a nuestro marco de color -->
+            <feDisplacementMap xChannelSelector="R" yChannelSelector="G" scale="40" in="SourceGraphic" in2="noise" />
+        </filter>
+    </svg>
+
+    <!-- La capa física del agua -->
+    <div class="water-edges"></div>
 
     <!-- Título Central -->
     <div class="absolute top-6 left-1/2 transform -translate-x-1/2 z-20 pointer-events-none w-full px-4 text-center">
@@ -113,12 +145,10 @@
     <div id="info-modal" class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center opacity-0 transition-opacity duration-300 backdrop-blur-sm p-4">
         <div class="glass-panel w-full max-w-lg p-0 rounded-2xl relative transform scale-95 transition-transform duration-300 shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
             
-            <!-- Botón Cerrar Principal -->
             <button onclick="closeInfoModal()" class="absolute top-3 right-3 z-20 text-white bg-black/60 hover:bg-black/90 rounded-full w-9 h-9 flex items-center justify-center backdrop-blur-md transition shadow-lg border border-white/20">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
 
-            <!-- Visor de Imagen Agrandada -->
             <div id="expanded-image-view" class="absolute inset-0 z-50 bg-black/95 hidden flex-col items-center justify-center p-4 backdrop-blur-md transition-all">
                 <button onclick="closeExpandedImage()" class="absolute top-4 right-4 text-white/70 hover:text-white text-3xl transition">
                     <i class="fa-solid fa-xmark"></i>
@@ -129,15 +159,11 @@
                 </a>
             </div>
 
-            <!-- Contenedor con Scroll para TODO -->
             <div class="overflow-y-auto custom-scrollbar flex-1 bg-white/95 rounded-2xl">
-                
-                <!-- Contenedor de Video (Iframe) -->
                 <div id="info-video-container" class="w-full hidden flex-col">
                     <div class="w-full aspect-video bg-black relative">
                         <iframe id="info-video" class="w-full h-full absolute inset-0" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
                     </div>
-                    <!-- RESPALDO -->
                     <div class="bg-gray-100/80 border-b border-gray-200 text-center py-2 px-4 flex justify-between items-center">
                         <span class="text-xs text-gray-500"><i class="fa-solid fa-circle-info mr-1"></i> ¿Video bloqueado en esta vista?</span>
                         <a id="info-video-fallback" href="#" target="_blank" class="text-xs font-bold text-red-600 hover:text-red-700 transition flex items-center gap-1 bg-white px-3 py-1 rounded shadow-sm">
@@ -146,11 +172,9 @@
                     </div>
                 </div>
                 
-                <!-- Contenido de texto y galería -->
                 <div class="p-6">
                     <div class="flex items-center gap-2 mb-3">
-                        <!-- Bolita de color del pin -->
-                        <div id="info-color-dot" class="w-4 h-4 rounded-full border border-gray-300 shadow-sm"></div>
+                        <div id="info-color-dot" class="w-4 h-4 rounded-full border border-gray-300 shadow-sm flex-shrink-0"></div>
                         <h2 id="info-title" class="text-2xl font-bold text-gray-900 leading-tight pr-8">Título</h2>
                     </div>
                     
@@ -158,21 +182,17 @@
                         <p id="info-desc" class="text-gray-700 text-sm leading-relaxed prose-desc">Descripción del lugar...</p>
                     </div>
                     
-                    <!-- Galería de Fotos -->
                     <div id="info-gallery-container" class="mb-5 hidden">
                         <p class="text-xs font-semibold text-gray-500 uppercase mb-2">Galería Fotográfica</p>
                         <div id="info-gallery" class="flex gap-3 overflow-x-auto pb-3 custom-scrollbar">
-                            <!-- Las miniaturas se inyectan aquí -->
                         </div>
                     </div>
 
-                    <!-- Botón de Enlace Opcional -->
                     <a id="info-link" href="#" target="_blank" class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium px-4 py-3 rounded-xl text-sm hover:from-blue-700 hover:to-indigo-700 transition shadow-md hidden group">
                         <span>Acceder al Contenido Vinculado</span>
                         <i class="fa-solid fa-arrow-up-right-from-square group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform"></i>
                     </a>
                     
-                    <!-- Botones de Admin -->
                     <div id="admin-pin-actions" class="hidden flex gap-2 mt-5 pt-5 border-t border-gray-200">
                         <button id="btn-edit-pin" onclick="editCurrentPin()" class="flex-1 bg-amber-50 border border-amber-200 text-amber-700 font-medium py-2 rounded-xl text-sm hover:bg-amber-100 transition flex justify-center items-center gap-2">
                             <i class="fa-solid fa-pen-to-square"></i> Editar
@@ -192,14 +212,11 @@
             <h2 id="edit-modal-title" class="text-xl font-bold text-gray-800 mb-4 border-b pb-2 sticky top-0 bg-white/90 backdrop-blur-sm z-10 py-2">Configurar Pin</h2>
             <div class="space-y-4">
                 
-                <!-- NUEVO: Selector de Categoría/Color -->
                 <div class="bg-blue-50/50 p-3 rounded-xl border border-blue-100">
                     <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">Categoría / Color del Pin</label>
                     <select id="edit-category" onchange="handleCategoryChange()" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 p-2 border outline-none text-sm transition font-medium text-gray-800">
-                        <!-- Se llena con JS -->
                     </select>
 
-                    <!-- Campos ocultos para crear NUEVO color -->
                     <div id="new-category-fields" class="hidden mt-3 pt-3 border-t border-blue-200 space-y-3">
                         <div>
                             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nombre de la nueva categoría</label>
@@ -225,16 +242,13 @@
                     <input type="text" id="edit-video" class="w-full bg-white border-gray-300 rounded-lg shadow-sm focus:border-red-500 focus:ring-2 focus:ring-red-200 p-2.5 border outline-none text-sm transition" placeholder="Ej: https://www.youtube.com/watch?v=...">
                 </div>
                 
-                <!-- Sección de Galería Fotográfica -->
                 <div class="bg-gray-50 p-4 rounded-xl border border-gray-200">
                     <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">
                         <i class="fa-solid fa-images text-blue-500 mr-1"></i> Galería Fotográfica
                     </label>
                     <p class="text-[11px] text-gray-500 mb-3 italic">Pega links de Google Drive o imágenes directas.</p>
                     
-                    <div id="gallery-inputs-container" class="space-y-2">
-                        <!-- Las casillas se generan vía JavaScript -->
-                    </div>
+                    <div id="gallery-inputs-container" class="space-y-2"></div>
                     
                     <button type="button" onclick="handleAddMoreGalleryClick()" id="btn-add-gallery-input" class="mt-3 text-sm text-blue-600 font-semibold hover:text-blue-800 transition flex items-center gap-1">
                         <i class="fa-solid fa-plus"></i> Agregar otra imagen
@@ -257,7 +271,6 @@
 
     <!-- Script de la Aplicación -->
     <script>
-        // --- 1. ESTADO DE LA APLICACIÓN ---
         const AppState = {
             isAdmin: false,
             action: 'idle',
@@ -266,7 +279,6 @@
             currentPinId: null,
             pins: [], 
             arcs: [],
-            // NUEVO: Sistema de Categorías / Colores
             categories: [
                 { id: 'cat_default1', name: 'General', hex: '#ef4444', rgb: [239, 68, 68] }
             ]
@@ -302,12 +314,9 @@
             }
         });
 
-        // --- FUNCIONES DE LA LEYENDA (Recuadro superior derecho) ---
         function renderLegend() {
             const legendBox = document.getElementById('legend-box');
             const legendList = document.getElementById('legend-list');
-            
-            // Buscar qué categorías se están usando realmente en el mapa
             const usedCategoryIds = new Set(AppState.pins.map(p => p.categoryId));
             const activeCategories = AppState.categories.filter(c => usedCategoryIds.has(c.id));
 
@@ -325,7 +334,6 @@
             `).join('');
         }
 
-        // --- RENDERIZADO DE CAPAS 3D ---
         function renderLayers() {
             const zoomScale = Math.max(1, Math.pow(2, 13 - currentViewState.zoom) * 0.5);
 
@@ -383,9 +391,8 @@
         }
 
         renderLayers();
-        renderLegend(); // Renderizar leyenda inicial (oculta si está vacía)
+        renderLegend();
 
-        // --- LÓGICA DE CLICS EN PINES ---
         function handlePinClick(info) {
             if (!info.object) return;
             const pin = info.object;
@@ -424,7 +431,6 @@
             openInfoModal(pin);
         }
 
-        // --- BUSCADOR ---
         function handleSearchEnter(e) { if (e.key === 'Enter') performSearch(); }
 
         async function performSearch() {
@@ -513,7 +519,6 @@
 
         function setAdminStatus(msg) { document.getElementById('admin-status').innerText = msg; }
 
-        // --- UTILIDADES ---
         function rgbToHex(rgbArray) {
             return "#" + rgbArray.map(x => { const hex = x.toString(16); return hex.length === 1 ? "0" + hex : hex; }).join('');
         }
@@ -540,7 +545,6 @@
             return url; 
         }
 
-        // --- GALERÍA DINÁMICA ---
         function renderGalleryInputs(urls = []) {
             const container = document.getElementById('gallery-inputs-container');
             container.innerHTML = '';
@@ -574,22 +578,18 @@
             document.getElementById('btn-add-gallery-input').style.display = (currentGalleryInputs >= MAX_GALLERY_IMAGES) ? 'none' : 'inline-flex';
         }
 
-        // --- SISTEMA DE CATEGORÍAS EN FORMULARIO ---
         function populateCategorySelect(selectedId = null) {
             const select = document.getElementById('edit-category');
             select.innerHTML = '';
             
-            // Añadir las categorías existentes
             AppState.categories.forEach(cat => {
                 const opt = document.createElement('option');
                 opt.value = cat.id;
                 opt.text = `🟣 ${cat.name}`;
-                // Truco visual para el select
                 opt.innerHTML = `&#9679; ${cat.name}`;
                 select.appendChild(opt);
             });
 
-            // Añadir opción de "Crear nueva"
             const newOpt = document.createElement('option');
             newOpt.value = 'new';
             newOpt.text = '+ Crear nueva categoría...';
@@ -603,14 +603,10 @@
         function handleCategoryChange() {
             const val = document.getElementById('edit-category').value;
             const newFields = document.getElementById('new-category-fields');
-            if (val === 'new') {
-                newFields.classList.remove('hidden');
-            } else {
-                newFields.classList.add('hidden');
-            }
+            if (val === 'new') newFields.classList.remove('hidden');
+            else newFields.classList.add('hidden');
         }
 
-        // --- GESTIÓN DE MODALES ---
         function openEditModal(mode) {
             document.getElementById('edit-modal').classList.remove('hidden');
             setTimeout(() => document.getElementById('edit-modal').classList.remove('opacity-0'), 10);
@@ -623,9 +619,7 @@
                 document.getElementById('edit-video').value = '';
                 renderGalleryInputs([]); 
                 document.getElementById('edit-link').value = '';
-                
-                populateCategorySelect(AppState.categories[0].id); // Selecciona la primera por defecto
-                
+                populateCategorySelect(AppState.categories[0].id); 
             } else if (mode === 'edit') {
                 AppState.action = 'editing_pin';
                 const pin = AppState.pins.find(p => p.id === AppState.currentPinId);
@@ -636,7 +630,6 @@
                     document.getElementById('edit-video').value = pin.videoUrl || '';
                     renderGalleryInputs(pin.originalGallery || pin.gallery || []); 
                     document.getElementById('edit-link').value = pin.linkUrl || '';
-                    
                     populateCategorySelect(pin.categoryId);
                 }
             }
@@ -655,7 +648,6 @@
         }
 
         function savePin() {
-            // PROCESAR GALERÍA
             const galleryInputs = document.querySelectorAll('.gallery-input');
             const originalGalleryUrls = [];
             const processedGalleryUrls = [];
@@ -668,24 +660,15 @@
                 }
             });
 
-            // PROCESAR CATEGORÍA/COLOR
             let selectedCategoryId = document.getElementById('edit-category').value;
             let finalColorHex;
 
             if (selectedCategoryId === 'new') {
-                // Crear y guardar nueva categoría en el estado global
                 finalColorHex = document.getElementById('new-cat-color').value;
                 const catName = document.getElementById('new-cat-name').value || 'Sin Nombre';
                 selectedCategoryId = 'cat_' + Date.now();
-                
-                AppState.categories.push({
-                    id: selectedCategoryId,
-                    name: catName,
-                    hex: finalColorHex,
-                    rgb: hexToRgb(finalColorHex)
-                });
+                AppState.categories.push({ id: selectedCategoryId, name: catName, hex: finalColorHex, rgb: hexToRgb(finalColorHex) });
             } else {
-                // Usar categoría existente
                 const existingCat = AppState.categories.find(c => c.id === selectedCategoryId);
                 finalColorHex = existingCat.hex;
             }
@@ -707,8 +690,6 @@
                 AppState.pins = [...AppState.pins, { id: 'pin_' + Date.now(), lng: AppState.tempCoords[0], lat: AppState.tempCoords[1], ...pinData }];
             } else if (AppState.action === 'editing_pin') {
                 AppState.pins = AppState.pins.map(pin => (pin.id === AppState.currentPinId) ? { ...pin, ...pinData } : pin);
-                
-                // Actualizar colores de las líneas conectadas
                 AppState.arcs = AppState.arcs.map(arc => {
                     let sc = arc.sourceColor, tc = arc.targetColor;
                     const ePin = AppState.pins.find(p => p.id === AppState.currentPinId);
@@ -720,10 +701,9 @@
 
             closeEditModal();
             renderLayers();
-            renderLegend(); // Actualiza la leyenda superior derecha
+            renderLegend(); 
         }
 
-        // --- LIGHTBOX Y VISOR DE PINES ---
         function expandImage(url) {
             const view = document.getElementById('expanded-image-view');
             const img = document.getElementById('expanded-img-src');
@@ -741,14 +721,12 @@
         function openInfoModal(pin) {
             AppState.currentPinId = pin.id;
             
-            // Título y color del dot
             document.getElementById('info-title').innerText = pin.title;
             const category = AppState.categories.find(c => c.id === pin.categoryId);
             document.getElementById('info-color-dot').style.backgroundColor = category ? category.hex : rgbToHex(pin.color);
 
             document.getElementById('info-desc').innerText = pin.desc || 'No hay descripción disponible.';
             
-            // 1. VIDEO
             const videoContainer = document.getElementById('info-video-container');
             const iframe = document.getElementById('info-video');
             const fallbackLink = document.getElementById('info-video-fallback');
@@ -765,7 +743,6 @@
                 videoContainer.classList.remove('flex');
             }
 
-            // 2. GALERÍA
             const galleryContainer = document.getElementById('info-gallery-container');
             const galleryDiv = document.getElementById('info-gallery');
             galleryDiv.innerHTML = ''; 
@@ -791,7 +768,6 @@
                 galleryContainer.classList.add('hidden');
             }
 
-            // 3. ENLACE
             const linkEl = document.getElementById('info-link');
             if (pin.linkUrl) {
                 linkEl.href = pin.linkUrl;
@@ -836,7 +812,7 @@
                 }
                 closeInfoModal();
                 renderLayers();
-                renderLegend(); // Actualiza la leyenda en caso de que se borre el último pin de una categoría
+                renderLegend(); 
             }
         }
     </script>
